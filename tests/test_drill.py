@@ -11,30 +11,69 @@ Required coverage:
   4. Every non-/metrics response has an X-Request-ID response header that is non-empty.
 """
 
+import re
 import pytest
+from fastapi.testclient import TestClient
+from app import app
+
+client = TestClient(app)
 
 
 def test_metrics_endpoint_returns_200_after_traffic():
     """GET /metrics returns 200 after 3 calls to /echo and 2 calls to /sum."""
-    # TODO: import app from your module, use FastAPI's TestClient to issue the
-    # 5 calls, then GET /metrics and assert status_code == 200.
-    pytest.fail("Not implemented -- write your test here")
+    
+    for _ in range(3):
+        client.post("/echo", json={"message": "hello"})
+
+    for _ in range(2):
+        client.get("/sum?a=1&b=2")
+
+    response = client.get("/metrics")
+
+    assert response.status_code == 200
 
 
 def test_metrics_body_contains_three_metric_families():
     """The /metrics body contains requests_total, request_latency_seconds, inflight_requests."""
-    # TODO: GET /metrics and assert all three metric names are substrings of resp.text.
-    pytest.fail("Not implemented -- write your test here")
+    
+    response = client.get("/metrics")
+
+    text = response.text
+
+    assert "requests_total" in text
+    assert "request_latency_seconds" in text
+    assert "inflight_requests" in text
 
 
 def test_echo_counter_has_expected_value():
     """After 3 calls to /echo, requests_total{path="/echo",status="200"} >= 3."""
-    # TODO: issue 3 POST /echo calls, GET /metrics, parse with a regex, assert >= 3.
-    pytest.fail("Not implemented -- write your test here")
+    
+    for _ in range(3):
+        client.post("/echo", json={"message": "hello"})
+
+    response = client.get("/metrics")
+
+    match = re.search(
+        r'requests_total\{path="/echo",status="200"\}\s+([0-9.]+)',
+        response.text,
+    )
+
+    assert match is not None
+
+    value = float(match.group(1))
+
+    assert value >= 3
 
 
 def test_x_request_id_header_set_on_every_non_metrics_response():
     """Every non-/metrics response carries a non-empty X-Request-ID header."""
-    # TODO: call /echo and /sum, assert response.headers["X-Request-ID"] is set
-    # and non-empty for each.
-    pytest.fail("Not implemented -- write your test here")
+    
+    response = client.post("/echo", json={"message": "hello"})
+
+    assert "X-Request-ID" in response.headers
+    assert response.headers["X-Request-ID"] != ""
+
+    response = client.get("/sum?a=5&b=7")
+
+    assert "X-Request-ID" in response.headers
+    assert response.headers["X-Request-ID"] != ""
